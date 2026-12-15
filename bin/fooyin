@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Starts fooyin with its whole interface sized to the system's text size and
+# in the Omarchy font.
+#
+# fooyin is a Qt app and takes its font from the Qt settings
+# (~/.config/qtengine/config.json), which are larger than the GTK font the
+# rest of the desktop uses (font size times text scaling factor). The ratio of
+# the two becomes QT_SCALE_FACTOR, which sizes text, icons and controls
+# together, on top of the monitor scale.
+#
+#
+# The font is the Omarchy font (the one `omarchy font set` chooses, which
+# fontconfig hands out as "monospace"): the bar, the menus and the terminal
+# use it, while Qt apps get Adwaita Sans. The Qt settings are copied with the
+# font family replaced, and fooyin alone reads the copy (QTENGINE_CONFIG).
+#
+#   fooyin --scale-factor   print the factor and exit
+#   fooyin --font           print the font family and exit
+#   FOOYIN_SCALE=0.9 fooyin use this factor instead of the computed one
+#   FOOYIN_FONT=Inter fooyin  use this font family; empty keeps the Qt font
+set -u
+
+real=/usr/bin/fooyin
+qtconf="${XDG_CONFIG_HOME:-$HOME/.config}/qtengine/config.json"
+
+font() {
+  if [[ -n "${FOOYIN_FONT+set}" ]]; then
+    echo "$FOOYIN_FONT"
+    return
+  fi
+  fc-match -f '%{family[0]}\n' monospace 2>/dev/null
+}
+
+# Writes the copy of the Qt settings with the font family replaced and prints
+# its path; prints nothing when there is no font or no settings to copy.
+font_config() {
+  local family out
+  family=$(font)
+  [[ -n "$family" && -r "$qtconf" ]] || return 0
+  out="${XDG_CACHE_HOME:-$HOME/.cache}/fooyin-size/qtengine.json"
+  mkdir -p "$(dirname "$out")" &&
+    jq --arg f "$family" '.theme.font.family = $f' "$qtconf" > "$out.tmp" &&
+    mv "$out.tmp" "$out" && echo "$out"
+}
+
+factor() {
+  if [[ -n "${FOOYIN_SCALE:-}" ]]; then
+    echo "$FOOYIN_SCALE"
+    return
+  fi
+  local qt gtk text
+  qt=$(jq -r '.theme.font.size // empty' "$qtconf" 2>/dev/null)
+  # 'Adwaita Sans 9' -> 9
+  gtk=$(gsettings get org.gnome.desktop.interface font-name 2>/dev/null |
+    tr -d "'" | awk '{print $NF}')
+  text=$(gsettings get org.gnome.desktop.interface text-scaling-factor 2>/dev/null)
+  awk -v qt="$qt" -v gtk="$gtk" -v text="$text" 'BEGIN {
+    if (qt + 0 <= 0 || gtk + 0 <= 0 || text + 0 <= 0) { print 1; exit }
+    f = gtk * text / qt
+    if (f < 0.5) f = 0.5
+    if (f > 1.5) f = 1.5
+    printf "%.2f\n", f
+  }'
+}
+
+if [[ "${1:-}" == "--scale-factor" ]]; then
+  factor
+  exit 0
+fi
+
+if [[ "${1:-}" == "--font" ]]; then
+  font
+  exit 0
+fi
+
+# Settings chosen by the caller win.
+if [[ -z "${QTENGINE_CONFIG:-}" ]]; then
+  c=$(font_config)
+  [[ -n "$c" ]] && export QTENGINE_CONFIG="$c"
+fi
+
+if [[ -z "${QT_SCALE_FACTOR:-}" ]]; then
+  f=$(factor)
+  [[ "$f" != "1" && "$f" != "1.00" ]] && export QT_SCALE_FACTOR="$f"
+fi
+exec "$real" "$@"
