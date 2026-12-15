@@ -1,4 +1,4 @@
-# omarchy-fooyin-size
+# taomarchy-fooyin-size
 
 Makes fooyin's whole interface (text, icons, buttons, rows) the same size as
 the rest of the desktop, and puts it in the Omarchy font.
@@ -24,8 +24,8 @@ the rest of the desktop, and puts it in the Omarchy font.
 ## Install
 
 ```sh
-git clone https://github.com/praxis-dev/omarchy-fooyin-size ~/.local/share/omarchy-fooyin-size
-cd ~/.local/share/omarchy-fooyin-size
+git clone https://github.com/praxis-dev/taomarchy-fooyin-size ~/.local/share/taomarchy-fooyin-size
+cd ~/.local/share/taomarchy-fooyin-size
 ./install.sh            # link ~/.local/bin/fooyin to bin/fooyin
 ./install.sh --remove   # remove the link
 ```
